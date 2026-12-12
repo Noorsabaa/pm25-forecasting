@@ -1,0 +1,5 @@
+data/*.csv
+.env
+*.sqlite
+checkpoints/
+__pycache__/
