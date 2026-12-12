@@ -1,0 +1,43 @@
+{
+  "status": "FROZEN on 2026-12-12 before any model test result. Changing anything here needs a CHANGELOG entry and both of you.",
+  "dataset_file": "pm25_model_input.csv",
+  "dataset_sha256": "776ad06505efd3aaef2f92b48c007d7f5f32a3f48ef0885c60aab6cc1bb57987",
+  "rows": 644326,
+  "roles": {
+    "train_pk": ["Karachi", "Lahore", "Peshawar"],
+    "test_pk": ["Faisalabad", "Gujranwala", "Islamabad", "Multan"],
+    "international": ["Ahmedabad", "Amritsar", "Delhi", "Dhaka", "Kathmandu", "Mumbai"]
+  },
+  "boundaries_utc": {
+    "train": ["earliest", "2025-09-30"],
+    "validation": ["2025-10-01", "2026-01-31"],
+    "test": ["2026-02-01", "2026-11-30"]
+  },
+  "use_values": {
+    "train": "train_pk, train period (Model A and B)",
+    "train_model_B": "international, train period (Model B only)",
+    "validation": "train_pk cities, validation period",
+    "test_seen": "train_pk cities, test period",
+    "test_unseen": "test_pk cities, test period",
+    "history_only": "test_pk cities before test period: never used",
+    "unused": "international cities after training period: never used"
+  },
+  "window_rules": {
+    "input_hours": 72,
+    "horizons": [6, 12, 24],
+    "min_input_observed": 0.75,
+    "targets_must_be_observed": true,
+    "windows_never_cross_a_use_block": true,
+    "extreme_event_threshold": 150.0,
+    "sensor_max": 1000.0
+  },
+  "usable_windows": {
+    "Karachi|train": 25878, "Karachi|validation": 2782, "Karachi|test_seen": 7177,
+    "Lahore|train": 31270, "Lahore|validation": 2824, "Lahore|test_seen": 7177,
+    "Peshawar|train": 29113, "Peshawar|validation": 2782, "Peshawar|test_seen": 7177,
+    "Islamabad|test_unseen": 7177, "Multan|test_unseen": 7171,
+    "Faisalabad|test_unseen": 7141, "Gujranwala|test_unseen": 7162,
+    "Dhaka|train_model_B": 35610, "Delhi|train_model_B": 37947, "Mumbai|train_model_B": 36811,
+    "Ahmedabad|train_model_B": 12715, "Kathmandu|train_model_B": 37008, "Amritsar|train_model_B": 9066
+  }
+}
