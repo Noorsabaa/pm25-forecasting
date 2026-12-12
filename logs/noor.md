@@ -18,3 +18,5 @@
 
 ## Findings from the Model B ladder (3 seeds, validation only)
 See results/runs_noor.csv (Kaggle run, pushed as a76c2c0). Mean MAE at +6/+12/+24: base 33.60/35.29/36.12, +Huber 32.62/34.89/35.94, +weather 30.86/35.34/36.61, +indicator 30.89/34.68/36.38. Persistence 56.85/59.41/36.44. Weather helps at +6 h, not at +24 h; indicator adds nothing measurable; nothing beats persistence at +24 h.
+- 2026-12-12 22:5x PKT: Model A ladder (12 runs, 3 seeds) run on Kaggle and pushed (a40a83a). Model A vs B, mean val MAE +6/+12/+24: A full 32.60/35.15/36.43, B full 30.89/34.68/36.38. B better than A in all 12 config x horizon cells (mostly at +6h, 1.3-2.4). "full" is best config in both. Weather helps at +6h, slightly hurts at +12/+24h in both scenarios. Indicator inconclusive. No GRU beats persistence at +24h (36.44).
+9. **Logger rewrote old rows with last-digit float changes** (diff a76c2c0..a40a83a: 7 deleted lines, all from gru-B-full-s2). Cause: pandas' default CSV parser is not exact; changes are about 1e-15, no reported value affected. Fix: read_csv(..., float_precision="round_trip") in results_log.py.

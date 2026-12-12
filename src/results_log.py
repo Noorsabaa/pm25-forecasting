@@ -25,7 +25,7 @@ def log_metrics(who, meta, rows):
     path = ROOT / "results" / f"runs_{who}.csv"
     path.parent.mkdir(exist_ok=True)
     if path.exists():
-        old = pd.read_csv(path)
+        old = pd.read_csv(path, float_precision="round_trip")
         new = pd.concat([old[old["run_id"] != meta["run_id"]], new], ignore_index=True)
     new.to_csv(path, index=False)
     return path
