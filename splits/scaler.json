@@ -1,0 +1,65 @@
+{
+  "scaler": {
+    "pm25": {
+      "mean": 80.33585311481573,
+      "std": 86.67956085426488
+    },
+    "temperature_2m": {
+      "mean": 24.526546296296296,
+      "std": 7.992793750581691
+    },
+    "relative_humidity_2m": {
+      "mean": 60.83796296296296,
+      "std": 22.89136469126236
+    },
+    "wind_speed_10m": {
+      "mean": 10.059058201058201,
+      "std": 7.085690812594119
+    },
+    "precipitation": {
+      "mean": 0.06303835978835978,
+      "std": 0.519004729919413
+    },
+    "surface_pressure": {
+      "mean": 985.9726752645503,
+      "std": 17.18681695795879
+    },
+    "_info": {
+      "fitted_on": "use == train (Lahore, Karachi, Peshawar, up to 2025-09-30)",
+      "n_rows": 151200,
+      "n_pm25_observed": 111850,
+      "fill_limit_hours": 3,
+      "data_sha256": "776ad06505efd3aaef2f92b48c007d7f5f32a3f48ef0885c60aab6cc1bb57987"
+    }
+  },
+  "x_cols": [
+    "x_pm25",
+    "obs",
+    "w_temperature_2m",
+    "w_relative_humidity_2m",
+    "w_wind_speed_10m",
+    "w_precipitation",
+    "w_surface_pressure",
+    "w_wd_sin",
+    "w_wd_cos",
+    "hour_sin",
+    "hour_cos",
+    "month_sin",
+    "month_cos"
+  ],
+  "weather_cols": [
+    "w_temperature_2m",
+    "w_relative_humidity_2m",
+    "w_wind_speed_10m",
+    "w_precipitation",
+    "w_surface_pressure",
+    "w_wd_sin",
+    "w_wd_cos"
+  ],
+  "time_cols": [
+    "hour_sin",
+    "hour_cos",
+    "month_sin",
+    "month_cos"
+  ]
+}

@@ -3,3 +3,5 @@ data/*.csv
 *.sqlite
 checkpoints/
 __pycache__/
+data/*.gz
+.venv/
