@@ -3,3 +3,18 @@
 - 2026-12-12 15:45 PKT: 02_splits_check passed (hash, roles, boundaries, no overlap, 19 window counts match splits_frozen.json). Totals: A train 86261, B train 255418, val 8388, test_seen 21531, test_unseen 28651.
 - 2026-12-12 15:50 PKT: splits_frozen.json added to splits/.
 - 2026-12-12 16:30 PKT: src/preprocess.py run locally (.venv). Output checked: 13 inputs, 0 NaN, PM2.5 mean 80.34 / std 86.68 (fit on 151,200 Pakistani train rows, 111,850 observed), filled <=3h = 18,319, zero-imputed >3h in Pakistani train = 33,829 (22%), validation 16, test 0. scaler.json saved to splits/.
+- 2026-12-12 20:25 PKT: common.py (windows, metrics) and baseline_persistence.py run locally. Output matches reference: 8388 validation windows equal to splits_frozen.json. Persistence MAE (all 3 cities): 56.85 / 59.41 / 36.44 at +6/+12/+24 h.
+## Problems and fixes (2026-12-12)
+1. **Pilot cell hung for 25+ minutes** (Kaggle, 6000-update pilot, model A). Normal run time is about 25 s.
+   Cause: unknown. The session stalled; I stopped it. Not reproducible. Rerun with `python -u` finished in 25 s.
+2. **After stopping, `/tmp/repo/src/train_gru.py` was not found.** Stopping restarted the session and /tmp was wiped.
+   Fix: always run Cell 1 (clone + preprocess) first in every new session.
+3. **No output appeared during the run.** `!python` buffers output until the program ends. Use `python -u` for live output.
+4. **Running the Kaggle notebook in VS Code raised IndexError** (no /kaggle/input folder). Expected, not a bug. Reverted with `git restore`; the notebook is Kaggle-only.
+5. **scaler.json was written to data/ instead of splits/** because one edit to preprocess.py was not saved. Fixed, stray copy deleted.
+6. **.gitignore did not cover data/*.gz**; the 27 MB features file showed as untracked. Added `data/*.gz` and `.venv/` before committing.
+7. **A commit contained only the deletion of an old notebook**, because a `git add` failed on a file that did not exist yet; pasted commands had also run together. Fixed by committing again, one command at a time.
+8. **Local log timestamp was 11 minutes in the future** (16:30 written at 16:19). Corrected to real times.
+
+## Findings from the Model B ladder (3 seeds, validation only)
+See results/runs_noor.csv (Kaggle run, pushed as a76c2c0). Mean MAE at +6/+12/+24: base 33.60/35.29/36.12, +Huber 32.62/34.89/35.94, +weather 30.86/35.34/36.61, +indicator 30.89/34.68/36.38. Persistence 56.85/59.41/36.44. Weather helps at +6 h, not at +24 h; indicator adds nothing measurable; nothing beats persistence at +24 h.
