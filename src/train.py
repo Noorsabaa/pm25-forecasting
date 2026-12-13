@@ -15,7 +15,13 @@ CONFIGS = {                      # name: (loss, uses weather, uses missingness i
     "full": ("huber", 1, 1),     # ladder step 4: + missingness indicator
     "mse": ("mse", 1, 1),        # extra: full but MSE (remove-one check)
     "no_weather": ("huber", 0, 1),
+    # combined loss  L = x * Huber + (1 - x) * MSE  (full inputs). x fixed, or learned (combo_learn)
+    "combo_x25": ("combo", 1, 1),
+    "combo_x50": ("combo", 1, 1),
+    "combo_x75": ("combo", 1, 1),
+    "combo_learn": ("combo", 1, 1),
 }
+COMBO_X = {"combo_x25": 0.25, "combo_x50": 0.5, "combo_x75": 0.75, "combo_learn": None}   # None = learned
 SCEN = {"A": ["train"], "B": ["train", "train_model_B"]}
 W_COLS = ["w_temperature_2m", "w_relative_humidity_2m", "w_wind_speed_10m", "w_precipitation",
           "w_surface_pressure", "w_wd_sin", "w_wd_cos"]
@@ -125,7 +131,33 @@ class TransformerNet(nn.Module):
 net = (TransformerNet(len(cols)) if a.model == "transformer" else GRUNet(len(cols))).to(dev)
 print("parameters:", sum(p.numel() for p in net.parameters()))
 opt = torch.optim.Adam(net.parameters(), lr=a.lr)
-crit = nn.HuberLoss(delta=1.0) if loss_name == "huber" else nn.MSELoss()
+huber, mse = nn.HuberLoss(delta=1.0), nn.MSELoss()
+s_par = None                                   # learned only: log-variances [huber, mse]
+if loss_name == "combo" and COMBO_X[a.config] is None:
+    s_par = torch.zeros(2, device=dev, requires_grad=True)
+    opt.add_param_group({"params": [s_par], "lr": 1e-2})
+
+
+def x_now():
+    """Weight on the Huber term. Fixed for combo_xNN; for combo_learn it is exp(-s0) / (exp(-s0) + exp(-s1))."""
+    if s_par is None:
+        return COMBO_X.get(a.config)
+    w = torch.exp(-s_par.detach())
+    return float(w[0] / w.sum())
+
+
+def train_loss(out, y):
+    if loss_name == "huber":
+        return huber(out, y)
+    if loss_name == "mse":
+        return mse(out, y)
+    lh, lm = huber(out, y), mse(out, y)
+    if s_par is None:
+        x = COMBO_X[a.config]
+        return x * lh + (1 - x) * lm
+    # learned weight (uncertainty weighting): exp(-s) * L + s for each loss. A plain learnable x on the training
+    # loss would just collapse to the numerically smaller loss (Huber <= MSE/2 for small errors), so s is regularised.
+    return torch.exp(-s_par[0]) * lh + s_par[0] + torch.exp(-s_par[1]) * lm + s_par[1]
 Xt = torch.from_numpy(X).to(dev)
 Yt = torch.from_numpy(Y).to(dev)
 off_t = torch.from_numpy(OFF).to(dev)
@@ -151,12 +183,12 @@ def val_mae(p):
     return [float(np.abs(p[:, j] - y_val[h]).mean()) for j, h in enumerate(HORIZONS)]
 
 
-best, best_state, best_upd, t0, run_loss = 1e9, None, 0, time.time(), []
+best, best_state, best_upd, t0, run_loss, best_x = 1e9, None, 0, time.time(), [], None
 print(f"device={dev}; {a.updates} updates, batch {a.batch}, eval every {a.eval_every}")
 for upd in range(1, a.updates + 1):
     rows = torch.from_numpy(sample(a.batch)).to(dev)
     xb, yb = Xt[rows[:, None] + off_t], torch.stack([Yt[rows + int(h)] for h in HORIZONS], 1)
-    loss = crit(net(xb), yb)
+    loss = train_loss(net(xb), yb)
     opt.zero_grad()
     loss.backward()
     opt.step()
@@ -165,9 +197,10 @@ for upd in range(1, a.updates + 1):
         m = val_mae(evaluate())
         score = float(np.mean(m))
         if score < best:
-            best, best_upd, best_state = score, upd, {k: v.detach().clone() for k, v in net.state_dict().items()}
+            best, best_upd, best_state, best_x = score, upd, {k: v.detach().clone() for k, v in net.state_dict().items()}, x_now()
         print(f"update {upd:5d} | train loss {np.mean(run_loss):.4f} | val MAE +6/+12/+24: "
-              f"{m[0]:.2f} {m[1]:.2f} {m[2]:.2f} | mean {score:.2f} | best {best:.2f} @ {best_upd} | {time.time() - t0:.0f}s")
+              f"{m[0]:.2f} {m[1]:.2f} {m[2]:.2f} | mean {score:.2f} | best {best:.2f} @ {best_upd} | "
+              + (f"x(huber)={x_now():.3f} | " if loss_name == "combo" else "") + f"{time.time() - t0:.0f}s")
         run_loss = []
 minutes = (time.time() - t0) / 60
 
@@ -196,5 +229,6 @@ ck = (ROOT / "checkpoints"); ck.mkdir(exist_ok=True)
 torch.save(best_state, ck / f"{run_id}.pt")
 if not a.no_log:
     meta = dict(run_id=run_id, model=a.model, scenario=a.scenario, config=a.config, seed=a.seed, updates=a.updates,
-                best_update=best_upd, train_minutes=round(minutes, 2), data_sha256=spl["dataset_sha256"], notes=a.notes)
+                best_update=best_upd, train_minutes=round(minutes, 2), data_sha256=spl["dataset_sha256"],
+                notes=(a.notes + (f" x_huber_at_best={best_x:.3f}" if best_x is not None else "")).strip())
     print("logged to", log_metrics(a.who, meta, rows_out))
