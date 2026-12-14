@@ -43,6 +43,7 @@ ap.add_argument("--heads", type=int, default=4, help="transformer only")
 ap.add_argument("--dropout", type=float, default=0.2)
 ap.add_argument("--no-log", action="store_true", help="do not write to results/ (smoke tests)")
 ap.add_argument("--dry-run", action="store_true", help="build data and batches, check them, do not train")
+ap.add_argument("--final", action="store_true", help="FINAL evaluation: also score the test windows (seen + unseen cities) once; use only with frozen configs")
 ap.add_argument("--notes", default="")
 a = ap.parse_args()
 
@@ -163,9 +164,10 @@ Yt = torch.from_numpy(Y).to(dev)
 off_t = torch.from_numpy(OFF).to(dev)
 
 
-def evaluate():
+def predict(rows_np):
+    """Forecasts (ug/m3, clipped at 0) at +6/+12/+24 h for the issue hours given as row numbers."""
     net.eval()
-    rows = torch.from_numpy(wv["row"].to_numpy()).to(dev)
+    rows = torch.from_numpy(rows_np).to(dev)
     out = []
     with torch.no_grad():
         for i in range(0, len(rows), 4096):
@@ -174,6 +176,10 @@ def evaluate():
     net.train()
     p = np.concatenate(out) * sc["std"] + sc["mean"]
     return np.clip(p, 0, None)
+
+
+def evaluate():
+    return predict(wv["row"].to_numpy())
 
 
 y_val = {h: d["pm25"].to_numpy()[wv["row"].to_numpy() + h] for h in HORIZONS}
@@ -230,5 +236,32 @@ torch.save(best_state, ck / f"{run_id}.pt")
 if not a.no_log:
     meta = dict(run_id=run_id, model=a.model, scenario=a.scenario, config=a.config, seed=a.seed, updates=a.updates,
                 best_update=best_upd, train_minutes=round(minutes, 2), data_sha256=spl["dataset_sha256"],
-                notes=(a.notes + (f" x_huber_at_best={best_x:.3f}" if best_x is not None else "")).strip())
+                notes=(a.notes + (f" x_huber_at_best={best_x:.3f}" if best_x is not None else "") + f" torch={torch.__version__} device={dev}").strip())
     print("logged to", log_metrics(a.who, meta, rows_out))
+
+if a.final:
+    # ---- FINAL TEST EVALUATION: run once per frozen model. The checkpoint is the best-VALIDATION one loaded above. ----
+    wte = make_windows(d, ["test_seen", "test_unseen"])
+    rte = wte["row"].to_numpy()
+    p_te = predict(rte)
+    y_te = {h: d["pm25"].to_numpy()[rte + h] for h in HORIZONS}
+    rows_f = []
+    for j, h in enumerate(HORIZONS):
+        for use in ["test_seen", "test_unseen"]:
+            mu = (wte["use"] == use).to_numpy()
+            for city in sorted(wte.loc[mu, "city"].unique()) + ["ALL"]:
+                m = mu if city == "ALL" else mu & (wte["city"] == city).to_numpy()
+                rows_f.append(dict(split=use, city=city, horizon_h=h, **metrics(y_te[h][m], p_te[m, j])))
+    fin = pd.DataFrame(rows_f)
+    print("\nFINAL TEST (ug/m3):")
+    print(fin[fin.city == "ALL"][["split", "horizon_h", "n", "mae", "rmse", "r2", "extreme_n", "extreme_recall"]].round(3).to_string(index=False))
+    if not a.no_log:
+        pr = pd.DataFrame({"city": wte["city"].to_numpy(), "use": wte["use"].to_numpy(), "row": rte,
+                           "time_utc": d["time_utc"].to_numpy()[rte]})
+        for j, h in enumerate(HORIZONS):
+            pr[f"y_true_{h}"] = y_te[h]
+            pr[f"y_pred_{h}"] = p_te[:, j]
+        (ROOT / "results" / "predictions").mkdir(parents=True, exist_ok=True)
+        pr.to_csv(ROOT / "results" / "predictions" / f"{run_id}-final.csv.gz", index=False)
+        fmeta = {**meta, "run_id": run_id + "-final", "notes": (meta["notes"] + " FINAL test evaluation").strip()}
+        print("logged to", log_metrics(a.who, fmeta, rows_f))

@@ -82,7 +82,7 @@ Learned x (weight on Huber) at the best checkpoint: A 0.717 to 0.725, B 0.743 to
 
 ## 6. Reproducibility
 - Seeds, data hash, frozen splits, commands (`run_experiments.py`) and per-run `code_commit` are all in the repo. The data file itself is not in the repo (git-ignored); check its SHA-256 against the value above.
-- Equivalence check (14 Dec, Kaggle GPU): `gru-B-full-s0` gave **identical** validation MAE (30.528 / 33.976 / 36.199 at +6 / +12 / +24 h) in (a) the logged ladder run, (b) a re-run of `train_gru.py` and (c) a re-run of `train.py`. A fixed seed reproduces the numbers on the same hardware; a different GPU or PyTorch version may change the last digits.
+- Equivalence check (14 Dec, Kaggle GPU): `gru-B-full-s0` gave **identical** validation MAE (30.528 / 33.976 / 36.199 at +6 / +12 / +24 h) in (a) the logged ladder run, (b) a re-run of `train_gru.py` and (c) a re-run of `train.py`. The Transformer behaves the same: `transformer-B-full-s0` re-run on 14 Dec gave 29.658 / 32.16 / 36.342, identical to the logged run. A fixed seed reproduces the numbers on the same hardware; a different GPU or PyTorch version may change the last digits.
 - Re-running a run replaces its rows in the results file (same `run_id`), so it never duplicates.
 - Environment: Kaggle GPU session; runs from 14 Dec on also log the PyTorch version and device in `notes`.
 

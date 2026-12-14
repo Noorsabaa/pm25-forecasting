@@ -6,6 +6,7 @@
 #   arch        transformer and lstm, full  x  A, B                 -> 12 runs, train.py
 #   remove_one  no_weather, mse             x  A, B                 -> 12 runs, train.py
 #   combo       combo_x25/x50/x75/learn     x  A, B                 -> 24 runs, train.py (L = x*Huber + (1-x)*MSE)
+#   final       gru, lstm, transformer, full x A, B                 -> 18 runs, train.py --final: ALSO scores the test set (run once, see docs/FINAL_MODELS.md)
 # Re-running a run replaces its rows in results/runs_<who>.csv (same run_id), so it never creates duplicates.
 # Run preprocessing first (python src/preprocess.py) so data/pm25_features.csv.gz exists.
 import argparse, subprocess, sys
@@ -26,11 +27,13 @@ def jobs(group):
     if group == "combo":
         return [("train.py", ["--model", "gru"], sc, cfg, s) for sc in SCENARIOS
                 for cfg in ["combo_x25", "combo_x50", "combo_x75", "combo_learn"] for s in SEEDS]
+    if group == "final":
+        return [("train.py", ["--model", m, "--final"], sc, "full", s) for m in ["gru", "lstm", "transformer"] for sc in SCENARIOS for s in SEEDS]
     raise SystemExit(f"unknown group {group}")
 
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--group", choices=["ladder", "arch", "remove_one", "combo", "all"], required=True)
+ap.add_argument("--group", choices=["ladder", "arch", "remove_one", "combo", "final", "all"], required=True)
 ap.add_argument("--who", default="noor")
 ap.add_argument("--dry-run", action="store_true")
 a = ap.parse_args()
