@@ -20,3 +20,22 @@
 See results/runs_noor.csv (Kaggle run, pushed as a76c2c0). Mean MAE at +6/+12/+24: base 33.60/35.29/36.12, +Huber 32.62/34.89/35.94, +weather 30.86/35.34/36.61, +indicator 30.89/34.68/36.38. Persistence 56.85/59.41/36.44. Weather helps at +6 h, not at +24 h; indicator adds nothing measurable; nothing beats persistence at +24 h.
 - 2026-12-12 22:5x PKT: Model A ladder (12 runs, 3 seeds) run on Kaggle and pushed (a40a83a). Model A vs B, mean val MAE +6/+12/+24: A full 32.60/35.15/36.43, B full 30.89/34.68/36.38. B better than A in all 12 config x horizon cells (mostly at +6h, 1.3-2.4). "full" is best config in both. Weather helps at +6h, slightly hurts at +12/+24h in both scenarios. Indicator inconclusive. No GRU beats persistence at +24h (36.44).
 9. **Logger rewrote old rows with last-digit float changes** (diff a76c2c0..a40a83a: 7 deleted lines, all from gru-B-full-s2). Cause: pandas' default CSV parser is not exact; changes are about 1e-15, no reported value affected. Fix: read_csv(..., float_precision="round_trip") in results_log.py.
+## 2026-12-13 to 2026-12-14: models, ablations, reproducibility
+
+**Done**
+- Added `src/train.py` (GRU, LSTM, Transformer; extra configs `no_weather`, `mse`, and the combined loss `combo_x25/x50/x75/learn`); `train_gru.py` stays as the script that produced the 24-run GRU ladder.
+- Ran and logged (validation only): Transformer and LSTM full config on A and B (12 runs), GRU remove-one ablations (12 runs), combined loss L = x*Huber + (1-x)*MSE with fixed and learned x (24 runs). Total 72 logged runs; see `docs/EXPERIMENTS.md`.
+- Reproducibility checks: `gru-B-full-s0` gave identical MAE in the logged ladder run, a re-run of `train_gru.py` and a re-run of `train.py`; `transformer-B-full-s0` re-run was identical; the 24 combo runs re-run in a new session were identical.
+- Added `src/run_experiments.py` (every experiment as a command group), `docs/FINAL_MODELS.md` (final models frozen before any test run), `src/baseline_test.py` and the `--final` flag of `train.py` (test evaluation, not yet run), and a reproduction guide in `README.md`.
+
+**Findings**
+- Best model on validation: Transformer on set B at +6 and +12 h; GRU best on set A. Best GRU config: full. Weather and Huber help most at +6 h; the missingness indicator is inconclusive. No mix of Huber and MSE beat pure Huber (learned weight about 0.73 on Huber). No model clearly beats persistence at +24 h.
+
+**Problems and fixes**
+- Pasted a shell command into a Kaggle Python cell (SyntaxError): shell commands need `!` or `subprocess`.
+- Kaggle clone did not contain `train.py` (not yet pushed): committed and pushed, then re-ran Cell 1.
+- First `git push` failed with "Could not resolve host" (network): retried.
+- `git push` rejected (remote had the Kaggle result commits): `git pull --rebase`, then push.
+- Combined-loss results were lost when the Kaggle session restarted (never pushed; `/tmp` is wiped): re-ran the group (identical numbers, as training is deterministic) and pushed immediately after.
+- Comparison cell run before the runs had finished showed no combo rows: re-run after completion.
+- A plain learnable loss weight would collapse to the smaller loss; used uncertainty weighting for the learned x and a fixed-x sweep as control.
