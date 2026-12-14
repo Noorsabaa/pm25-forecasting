@@ -191,12 +191,15 @@ def predict(rows_np):
 
 
 def qextra(y, pq):
-    """Interval metrics for one horizon; pq = (n, NQ) quantile forecasts. Only for the quantile model."""
+    """Interval and alert metrics for one horizon; pq = (n, NQ) quantile forecasts. Only for the quantile model.
+    Alerts: 'forecast above 150'. Recall = share of extreme hours caught; precision = share of alerts that were extreme."""
     if NQ < 3:
         return {}
-    lo, hi, ext = pq[:, 0], pq[:, -1], y > EXTREME
+    lo, hi, med, ext = pq[:, 0], pq[:, -1], pq[:, NQ // 2], y > EXTREME
+    prec = lambda f: float(ext[f > EXTREME].mean()) if (f > EXTREME).any() else float("nan")
     return dict(coverage_80=float(((y >= lo) & (y <= hi)).mean()), width_80=float((hi - lo).mean()),
-                extreme_recall_q90=float((hi[ext] > EXTREME).mean()) if ext.any() else float("nan"))
+                extreme_recall_q90=float((hi[ext] > EXTREME).mean()) if ext.any() else float("nan"),
+                extreme_precision_q50=prec(med), extreme_precision_q90=prec(hi))
 
 
 def evaluate():

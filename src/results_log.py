@@ -5,7 +5,7 @@ import pandas as pd
 from common import ROOT
 
 COLS = ["logged_utc", "who", "run_id", "model", "scenario", "config", "seed", "split", "city", "horizon_h",
-        "n", "mae", "rmse", "r2", "extreme_n", "extreme_recall", "coverage_80", "width_80", "extreme_recall_q90",
+        "n", "mae", "rmse", "r2", "extreme_n", "extreme_recall", "coverage_80", "width_80", "extreme_recall_q90", "extreme_precision_q50", "extreme_precision_q90",
         "updates", "best_update", "train_minutes", "data_sha256", "code_commit", "notes"]
 
 
