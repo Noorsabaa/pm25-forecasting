@@ -5,7 +5,7 @@ import pandas as pd
 from common import ROOT
 
 COLS = ["logged_utc", "who", "run_id", "model", "scenario", "config", "seed", "split", "city", "horizon_h",
-        "n", "mae", "rmse", "r2", "extreme_n", "extreme_recall",
+        "n", "mae", "rmse", "r2", "extreme_n", "extreme_recall", "coverage_80", "width_80", "extreme_recall_q90",
         "updates", "best_update", "train_minutes", "data_sha256", "code_commit", "notes"]
 
 
@@ -25,7 +25,7 @@ def log_metrics(who, meta, rows):
     path = ROOT / "results" / f"runs_{who}.csv"
     path.parent.mkdir(exist_ok=True)
     if path.exists():
-        old = pd.read_csv(path, float_precision="round_trip")
+        old = pd.read_csv(path)
         new = pd.concat([old[old["run_id"] != meta["run_id"]], new], ignore_index=True)
     new.to_csv(path, index=False)
     return path

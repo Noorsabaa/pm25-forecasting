@@ -5,7 +5,7 @@
 import argparse, time, json
 import numpy as np
 import pandas as pd
-from common import ROOT, HORIZONS, IN_HOURS, load_features, load_splits, make_windows, metrics
+from common import ROOT, HORIZONS, IN_HOURS, EXTREME, load_features, load_splits, make_windows, metrics
 from results_log import log_metrics
 
 CONFIGS = {                      # name: (loss, uses weather, uses missingness indicator)
@@ -14,6 +14,7 @@ CONFIGS = {                      # name: (loss, uses weather, uses missingness i
     "weather": ("huber", 1, 0),  # ladder step 3: + weather
     "full": ("huber", 1, 1),     # ladder step 4: + missingness indicator
     "mse": ("mse", 1, 1),        # extra: full but MSE (remove-one check)
+    "quantile": ("quantile", 1, 1),   # multi-quantile (pinball) loss: outputs q10, q50, q90 per horizon; q50 is the point forecast
     "no_weather": ("huber", 0, 1),
     # combined loss  L = x * Huber + (1 - x) * MSE  (full inputs). x fixed, or learned (combo_learn)
     "combo_x25": ("combo", 1, 1),
@@ -48,6 +49,8 @@ ap.add_argument("--notes", default="")
 a = ap.parse_args()
 
 loss_name, use_w, use_i = CONFIGS[a.config]
+QS = (0.1, 0.5, 0.9)                              # quantile levels; [q10, q90] is an 80% interval
+NQ = len(QS) if loss_name == "quantile" else 1    # outputs per horizon
 d = load_features()
 spl = load_splits()
 sc = json.load(open(ROOT / "splits" / "scaler.json"))["scaler"]["pm25"]
@@ -105,7 +108,7 @@ class GRUNet(nn.Module):
         super().__init__()
         cell = nn.LSTM if a.model == "lstm" else nn.GRU
         self.gru = cell(f, a.hidden, a.layers, batch_first=True, dropout=a.dropout)
-        self.head = nn.Linear(a.hidden, len(HORIZONS))
+        self.head = nn.Linear(a.hidden, len(HORIZONS) * NQ)
 
     def forward(self, x):
         o, _ = self.gru(x)
@@ -122,7 +125,7 @@ class TransformerNet(nn.Module):
                                            batch_first=True, norm_first=True)
         self.enc = nn.TransformerEncoder(layer, a.layers, enable_nested_tensor=False)
         self.norm = nn.LayerNorm(a.hidden)
-        self.head = nn.Linear(a.hidden, len(HORIZONS))
+        self.head = nn.Linear(a.hidden, len(HORIZONS) * NQ)
 
     def forward(self, x):
         h = self.enc(self.inp(x) + self.pos)
@@ -148,6 +151,10 @@ def x_now():
 
 
 def train_loss(out, y):
+    if loss_name == "quantile":                    # pinball loss, averaged over horizons and quantile levels
+        e = y.unsqueeze(-1) - out.view(-1, len(HORIZONS), NQ)
+        q = torch.tensor(QS, device=out.device)
+        return torch.maximum(q * e, (q - 1) * e).mean()
     if loss_name == "huber":
         return huber(out, y)
     if loss_name == "mse":
@@ -164,18 +171,32 @@ Yt = torch.from_numpy(Y).to(dev)
 off_t = torch.from_numpy(OFF).to(dev)
 
 
-def predict(rows_np):
-    """Forecasts (ug/m3, clipped at 0) at +6/+12/+24 h for the issue hours given as row numbers."""
+def predict_all(rows_np):
+    """Forecasts (ug/m3, clipped at 0), shape (windows, 3 horizons, NQ quantiles sorted low to high; NQ = 1 if not quantile)."""
     net.eval()
     rows = torch.from_numpy(rows_np).to(dev)
     out = []
     with torch.no_grad():
         for i in range(0, len(rows), 4096):
             r = rows[i:i + 4096]
-            out.append(net(Xt[r[:, None] + off_t]).cpu().numpy())
+            out.append(net(Xt[r[:, None] + off_t]).view(-1, len(HORIZONS), NQ).sort(-1).values.cpu().numpy())
     net.train()
     p = np.concatenate(out) * sc["std"] + sc["mean"]
     return np.clip(p, 0, None)
+
+
+def predict(rows_np):
+    """Point forecast (windows, 3): the model output, or the median for the quantile model."""
+    return predict_all(rows_np)[:, :, NQ // 2]
+
+
+def qextra(y, pq):
+    """Interval metrics for one horizon; pq = (n, NQ) quantile forecasts. Only for the quantile model."""
+    if NQ < 3:
+        return {}
+    lo, hi, ext = pq[:, 0], pq[:, -1], y > EXTREME
+    return dict(coverage_80=float(((y >= lo) & (y <= hi)).mean()), width_80=float((hi - lo).mean()),
+                extreme_recall_q90=float((hi[ext] > EXTREME).mean()) if ext.any() else float("nan"))
 
 
 def evaluate():
@@ -212,14 +233,18 @@ minutes = (time.time() - t0) / 60
 
 net.load_state_dict(best_state)
 p = evaluate()
+pq = predict_all(wv["row"].to_numpy())
 rows_out = []
 for j, h in enumerate(HORIZONS):
     for city in sorted(wv["city"].unique()) + ["ALL"]:
         m = np.ones(len(wv), bool) if city == "ALL" else (wv["city"] == city).to_numpy()
-        rows_out.append(dict(split="validation", city=city, horizon_h=h, **metrics(y_val[h][m], p[m, j])))
+        rows_out.append(dict(split="validation", city=city, horizon_h=h, **metrics(y_val[h][m], p[m, j]), **qextra(y_val[h][m], pq[m, j])))
 res = pd.DataFrame(rows_out)
 print(f"\nbest checkpoint: update {best_upd}, {minutes:.1f} min")
 print(res[res.city == "ALL"][["horizon_h", "n", "mae", "rmse", "r2", "extreme_recall"]].round(3).to_string(index=False))
+if NQ >= 3:
+    print("80% interval, validation, ALL cities (coverage should be near 0.80):")
+    print(res[res.city == "ALL"][["horizon_h", "coverage_80", "width_80", "extreme_recall_q90"]].round(3).to_string(index=False))
 print("by city, MAE:")
 print(res[res.city != "ALL"].pivot_table(index="city", columns="horizon_h", values="mae").round(2).to_string())
 
@@ -243,7 +268,8 @@ if a.final:
     # ---- FINAL TEST EVALUATION: run once per frozen model. The checkpoint is the best-VALIDATION one loaded above. ----
     wte = make_windows(d, ["test_seen", "test_unseen"])
     rte = wte["row"].to_numpy()
-    p_te = predict(rte)
+    pq_te = predict_all(rte)
+    p_te = pq_te[:, :, NQ // 2]
     y_te = {h: d["pm25"].to_numpy()[rte + h] for h in HORIZONS}
     rows_f = []
     for j, h in enumerate(HORIZONS):
@@ -251,7 +277,7 @@ if a.final:
             mu = (wte["use"] == use).to_numpy()
             for city in sorted(wte.loc[mu, "city"].unique()) + ["ALL"]:
                 m = mu if city == "ALL" else mu & (wte["city"] == city).to_numpy()
-                rows_f.append(dict(split=use, city=city, horizon_h=h, **metrics(y_te[h][m], p_te[m, j])))
+                rows_f.append(dict(split=use, city=city, horizon_h=h, **metrics(y_te[h][m], p_te[m, j]), **qextra(y_te[h][m], pq_te[m, j])))
     fin = pd.DataFrame(rows_f)
     print("\nFINAL TEST (ug/m3):")
     print(fin[fin.city == "ALL"][["split", "horizon_h", "n", "mae", "rmse", "r2", "extreme_n", "extreme_recall"]].round(3).to_string(index=False))
@@ -261,6 +287,8 @@ if a.final:
         for j, h in enumerate(HORIZONS):
             pr[f"y_true_{h}"] = y_te[h]
             pr[f"y_pred_{h}"] = p_te[:, j]
+            if NQ >= 3:
+                pr[f"y_lo_{h}"], pr[f"y_hi_{h}"] = pq_te[:, j, 0], pq_te[:, j, -1]
         (ROOT / "results" / "predictions").mkdir(parents=True, exist_ok=True)
         pr.to_csv(ROOT / "results" / "predictions" / f"{run_id}-final.csv.gz", index=False)
         fmeta = {**meta, "run_id": run_id + "-final", "notes": (meta["notes"] + " FINAL test evaluation").strip()}
