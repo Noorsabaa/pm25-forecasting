@@ -39,3 +39,24 @@ See results/runs_noor.csv (Kaggle run, pushed as a76c2c0). Mean MAE at +6/+12/+2
 - Combined-loss results were lost when the Kaggle session restarted (never pushed; `/tmp` is wiped): re-ran the group (identical numbers, as training is deterministic) and pushed immediately after.
 - Comparison cell run before the runs had finished showed no combo rows: re-run after completion.
 - A plain learnable loss weight would collapse to the smaller loss; used uncertainty weighting for the learned x and a fixed-x sweep as control.
+
+## 2026-12-14 to 2026-12-15: final test, quantile model, failure analysis, dashboards, observation log
+
+**Done**
+- 2026-12-14: frozen models scored once on the test set (`--final`); `docs/EXPERIMENTS.md` E6; `src/make_tables.py` writes `results/summary_tables.md`.
+- 2026-12-15 (post-hoc, declared in `docs/FINAL_MODELS.md` before running): quantile models (18 `-final` runs, group `quantile_final`): 80% intervals, Alert/Watch rules; E7. Failure analysis (`src/failure_analysis.py`, `docs/FAILURE_ANALYSIS.md`), E8.
+- Replay dashboard: `src/build_dashboard.py` builds `dashboard/index.html` from the saved test predictions; it checks the saved targets against the dataset before building (0 disagreements).
+- Observation log: `src/collect_observations.py` + `.github/workflows/collect.yml`, hourly on GitHub Actions, branch `observation-log`; first run and files checked (`docs/OBSERVATION_LOG.md`).
+- Live dashboard: `src/serve.py` (local server, OpenAQ + Open-Meteo), `src/export_gru.py` (GRU weights to JSON), `dashboard/gru.js` (GRU in JavaScript), `dashboard/live_loader.js`, `src/build_live.py`. The JavaScript GRU was checked against PyTorch (max difference 3e-5 ug/m3, `src/check_gru.py`). Weights from 3 re-trained GRU set-B quantile seeds (validation MAE at +6 h 30.0 to 30.7, interval coverage 0.87 to 0.90, as in the earlier runs).
+
+**Problems and fixes**
+- OpenAQ API access was suspended; it was restored. We did not open another account or use a teammate's key to get around it; the collector was made rate-limit safe (10 monitors per city, call cap, stop on first refusal).
+- First collector dry run used all 120 calls on Lahore alone (about 100 monitors); limited to the 10 most recently active monitors.
+- `collect.yml` was saved in `.github/` instead of `.github/workflows/`; moved.
+- An OpenAQ key was shown in a screenshot (regenerated; the new key is only a GitHub secret) and a Git token was printed in a Kaggle notebook by `git remote -v` (to be revoked and replaced by a secret-based one: confirm done). Keys must live only in GitHub and Kaggle secrets.
+- `serve.py` printed harmless errors (`favicon.ico` request, a log-format bug); fixed.
+- Live mode: Multan and Gujranwala returned no PM2.5 readings in the last 3 hours, so the dashboard shows "no reading" for them (nothing is filled in).
+- Training results of the live-mode weights were not logged (`--no-log`), because they are the same configuration and seeds as the logged quantile runs.
+
+**Limits**
+- Live weather comes from the Open-Meteo forecast model, not ERA5 as in training; live PM2.5 is a mean of 10 monitors, not of all sensors as in the dataset.
