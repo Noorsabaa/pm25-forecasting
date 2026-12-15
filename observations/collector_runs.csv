@@ -1,0 +1,8 @@
+collected_utc,city,openaq_status,n_pm25_sensors,n_readings_new,weather_status,note
+2026-12-15T08:14:01Z,Lahore,ok,10,10,ok,
+2026-12-15T08:14:01Z,Karachi,ok,10,10,ok,
+2026-12-15T08:14:01Z,Peshawar,ok,10,9,ok,
+2026-12-15T08:14:01Z,Islamabad,ok,9,8,ok,
+2026-12-15T08:14:01Z,Faisalabad,ok,10,1,ok,
+2026-12-15T08:14:01Z,Multan,ok,10,2,ok,
+2026-12-15T08:14:01Z,Gujranwala,ok,8,1,ok,
