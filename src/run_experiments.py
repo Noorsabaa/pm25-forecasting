@@ -8,6 +8,7 @@
 #   combo       combo_x25/x50/x75/learn     x  A, B                 -> 24 runs, train.py (L = x*Huber + (1-x)*MSE)
 #   quantile    gru, lstm, transformer, quantile (pinball: q10/q50/q90) x A, B -> 18 runs, train.py; q50 = point forecast, [q10,q90] = 80% interval
 #   final       gru, lstm, transformer, full x A, B                 -> 18 runs, train.py --final: ALSO scores the test set (run once, see docs/FINAL_MODELS.md)
+#   quantile_final  same 18 quantile runs with --final: POST-HOC test scoring, run once (see docs/FINAL_MODELS.md addendum); not part of "all"
 # Re-running a run replaces its rows in results/runs_<who>.csv (same run_id), so it never creates duplicates.
 # Run preprocessing first (python src/preprocess.py) so data/pm25_features.csv.gz exists.
 import argparse, subprocess, sys
@@ -32,11 +33,13 @@ def jobs(group):
         return [("train.py", ["--model", m], sc, "quantile", s) for m in ["gru", "lstm", "transformer"] for sc in SCENARIOS for s in SEEDS]
     if group == "final":
         return [("train.py", ["--model", m, "--final"], sc, "full", s) for m in ["gru", "lstm", "transformer"] for sc in SCENARIOS for s in SEEDS]
+    if group == "quantile_final":
+        return [("train.py", ["--model", m, "--final"], sc, "quantile", s) for m in ["gru", "lstm", "transformer"] for sc in SCENARIOS for s in SEEDS]
     raise SystemExit(f"unknown group {group}")
 
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--group", choices=["ladder", "arch", "remove_one", "combo", "quantile", "final", "all"], required=True)
+ap.add_argument("--group", choices=["ladder", "arch", "remove_one", "combo", "quantile", "quantile_final", "final", "all"], required=True)
 ap.add_argument("--who", default="noor")
 ap.add_argument("--dry-run", action="store_true")
 a = ap.parse_args()
