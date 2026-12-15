@@ -5,3 +5,5 @@ checkpoints/
 __pycache__/
 data/*.gz
 .venv/
+live_cache.json
+live_cache.json
