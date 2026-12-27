@@ -83,7 +83,7 @@ for city, g in df.groupby("city", sort=True):
 print(f"timing check: {checked} saved targets compared with the dataset, {bad} disagree")
 if bad:
     sys.exit("ERROR: the saved targets do not match the dataset's PM2.5 at origin + horizon, so time_utc is probably not the "
-             "forecast origin (or the input file differs). Do not use this dashboard; check the input file and the time_utc convention..")
+             "forecast origin (or the input file differs). Do not use this dashboard; check the input file and the time_utc convention.")
 
 rows = []
 for use in ["test_seen", "test_unseen", "all"]:

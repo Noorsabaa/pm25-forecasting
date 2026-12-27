@@ -29,9 +29,7 @@ sub(r"\$\('mode'\)\.innerHTML='<b>Replay mode</b>[^\n]*\n",
 sub("const first=onset(C[ci],lo+24);if(first>0)t=first-3;", "t=hi;")
 sub("metrics();render();",
     "$('mcap').textContent='';$('mtbl').innerHTML='<tr><td>Test-period accuracy is shown in the replay dashboard (index.html). The live page has no ground truth for the future hours it forecasts.</td></tr>';"
-    "$('foot').innerHTML='Model: GRU, trained on set B (Pakistan plus international cities) with the multi-quantile loss, mean of '+D.meta.models.length+' seeds, running in the browser (dashboard/gru.js, checked against PyTorch). "
-    "PM2.5 is the mean of the 10 most recently active OpenAQ monitors per city, hourly, spikes above 1000 removed; missing hours are left missing and handled by the same fill-for-3-hours rule as in training. "
-    "Weather is the Open-Meteo forecast-model analysis, not ERA5 as in training, so small shifts are possible. Times are Pakistan time (PKT, UTC+5). Research prototype, not an official air-quality product.';render();")
+    "$('foot').innerHTML='<h3>Model</h3><p>GRU trained on set B with the multi-quantile loss, mean of '+D.meta.models.length+' seeds, running in the browser.</p><h3>Data</h3><p>PM2.5: mean of the 10 most recently active OpenAQ monitors per city, hourly; spikes above 1000 removed; missing hours filled for up to 3 hours, as in training.<br>Weather: Open-Meteo, not ERA5 as in training, so small shifts are possible.<br>Times: Pakistan time (PKT, UTC+5).</p><h3>Please note</h3><p>Research prototype, not an official air-quality product.</p>';render();")
 sub("What happened afterwards (replay only)", "Later readings (none yet: live)")
 sub('Replaying <b id="when">', 'Showing <b id="when">')
 sub("<h1>PM2.5 forecast dashboard</h1>", "<h1>PM2.5 forecast dashboard &middot; live</h1>")

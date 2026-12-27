@@ -24,7 +24,7 @@ Source: `results/predictions/*-final.csv.gz` (18 runs: GRU, LSTM, Transformer; f
 | 150-250 | 3,245 | 190.3 | 173.3 | -17.0 |
 | 250+ | 863 | 299.5 | 251.8 | -47.7 |
 
-Clean air is over-predicted and pollution peaks are under-predicted, the usual pull toward the mean. A plausible contributor is the Huber loss, which limits the pull of large errors (it improved MAE in the ablations); this is a hypothesis we have not tested. A quantile or tail-weighted loss is the natural next experiment.
+Clean air is over-predicted and pollution peaks are under-predicted, the usual pull toward the mean. Much of this pattern is expected when hours are grouped by their true value; see `REVIEW_ANSWERS.md`, which also checks the Huber loss as a cause (its effect is small).
 
 ## 3. Error follows the season
 GRU, set B, +6 h, MAE by month (seen / unseen): February 20.5 / 25.9; March 15.2 / 17.5; June 8.9 / 11.0; August 7.4 / 10.7; October 17.8 / 20.6; November 25.1 / 32.8. Errors are highest in the smog months (February, October, November) and lowest in summer, tracking the pollution level. Unseen cities are worse in every month (by about 2 to 8 ug/m3).
